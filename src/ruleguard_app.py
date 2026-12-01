@@ -12,9 +12,6 @@ import pandas as pd
 import streamlit as st
 
 
-# ---------------------------------------------------------
-# APPLICATION CONFIGURATION
-# ---------------------------------------------------------
 
 DB_PATH = Path(__file__).with_name("ruleguard.db")
 
@@ -33,9 +30,6 @@ st.set_page_config(
 )
 
 
-# ---------------------------------------------------------
-# DATABASE CONNECTION
-# ---------------------------------------------------------
 
 @contextmanager
 def connect_db():
@@ -164,7 +158,6 @@ def initialize_db():
             """
         )
 
-        # Migration for databases created by the earlier version.
         columns = {
             row["name"]
             for row in connection.execute(
@@ -190,9 +183,6 @@ def initialize_db():
             )
 
 
-# ---------------------------------------------------------
-# COMMON UTILITIES
-# ---------------------------------------------------------
 
 def current_timestamp():
 
@@ -235,9 +225,6 @@ def get_audit_logs(limit=200):
         return [dict(row) for row in rows]
 
 
-# ---------------------------------------------------------
-# DATABASE SEEDING
-# ---------------------------------------------------------
 
 def seed_rules():
 
@@ -335,9 +322,6 @@ def seed_rules():
         )
 
 
-# ---------------------------------------------------------
-# RULE RETRIEVAL
-# ---------------------------------------------------------
 
 def get_rules(active_only=False):
 
@@ -367,9 +351,6 @@ def get_rule(rule_id):
         return dict(row) if row else None
 
 
-# ---------------------------------------------------------
-# VALUE PARSING AND VALIDATION
-# ---------------------------------------------------------
 
 def parse_value(value, value_type):
 
@@ -496,9 +477,6 @@ def validate_field_type(field, value_type, exclude_rule_id=None):
             )
 
 
-# ---------------------------------------------------------
-# RULE CREATION
-# ---------------------------------------------------------
 
 def add_rule(
     name,
@@ -567,9 +545,6 @@ def add_rule(
     return rule_id
 
 
-# ---------------------------------------------------------
-# RULE UPDATING
-# ---------------------------------------------------------
 
 def update_rule(
     rule_id,
@@ -643,9 +618,6 @@ def update_rule(
     )
 
 
-# ---------------------------------------------------------
-# RULE ACTIVATION AND DELETION
-# ---------------------------------------------------------
 
 def delete_rule(rule_id):
 
@@ -702,9 +674,6 @@ def set_rule_active(rule_id, active):
     )
 
 
-# ---------------------------------------------------------
-# RULE COMPARISON
-# ---------------------------------------------------------
 
 def compare_values(left, operator, right):
 
@@ -747,9 +716,6 @@ def evaluate_rule(rule, input_values):
     )
 
 
-# ---------------------------------------------------------
-# NUMERIC CONDITION ANALYSIS
-# ---------------------------------------------------------
 
 def interval_for_rule(rule):
 
@@ -820,7 +786,6 @@ def intervals_overlap(first, second):
     if lower > upper:
         return False
 
-    # Both intervals meet at a single boundary.
     first_allows = (
         lower > first["lower"]
         or first["lower_inclusive"]
@@ -845,9 +810,6 @@ def intervals_overlap(first, second):
     )
 
 
-# ---------------------------------------------------------
-# TEXT AND BOOLEAN OVERLAP ANALYSIS
-# ---------------------------------------------------------
 
 def rules_overlap(first, second):
 
@@ -907,16 +869,11 @@ def rules_overlap(first, second):
         if first_operator == "!=" and second_operator == "==":
             return second_value != first_value
 
-        # Two text exclusion conditions always have an
-        # intersection because the text domain is not finite.
         return True
 
     return False
 
 
-# ---------------------------------------------------------
-# CONDITION FORMATTING
-# ---------------------------------------------------------
 
 def format_condition(rule):
 
@@ -927,9 +884,6 @@ def format_condition(rule):
     )
 
 
-# ---------------------------------------------------------
-# RULE CONFLICT ANALYSIS
-# ---------------------------------------------------------
 
 def analyze_rules(rules):
 
@@ -997,9 +951,6 @@ def analyze_rules(rules):
     return issues
 
 
-# ---------------------------------------------------------
-# ANALYSIS STORAGE
-# ---------------------------------------------------------
 
 def save_analysis(rules, issues):
 
@@ -1061,9 +1012,6 @@ def save_analysis(rules, issues):
     return analysis_id
 
 
-# ---------------------------------------------------------
-# ANALYSIS HISTORY
-# ---------------------------------------------------------
 
 def get_analyses():
 
@@ -1096,9 +1044,6 @@ def get_analysis(analysis_id):
         return dict(row) if row else None
 
 
-# ---------------------------------------------------------
-# ISSUE RETRIEVAL AND MANAGEMENT
-# ---------------------------------------------------------
 
 def get_issues(analysis_id=None):
 
@@ -1161,9 +1106,6 @@ def update_issue(issue_id, status, note):
             raise ValueError("Issue not found.")
 
 
-# ---------------------------------------------------------
-# BUSINESS RULE EVALUATION
-# ---------------------------------------------------------
 
 def evaluate_inputs(rules, input_values):
 
@@ -1204,9 +1146,6 @@ def get_effective_decision(matched_rules):
     return ordered[0]
 
 
-# ---------------------------------------------------------
-# DISPLAY UTILITIES
-# ---------------------------------------------------------
 
 def display_rule(rule):
 
@@ -1243,9 +1182,6 @@ def show_rules_table(rules):
         st.info("No rules are available.")
 
 
-# ---------------------------------------------------------
-# APPLICATION INITIALIZATION
-# ---------------------------------------------------------
 
 initialize_db()
 seed_rules()
@@ -1253,9 +1189,6 @@ seed_rules()
 rules = get_rules()
 
 
-# ---------------------------------------------------------
-# SIDEBAR NAVIGATION
-# ---------------------------------------------------------
 
 st.title("RuleGuard")
 
@@ -1279,13 +1212,11 @@ page = st.sidebar.radio(
         "Issue Review",
         "Analysis History",
         "Audit Trail",
+        "Batch Testing",
     ],
 )
 
 
-# =========================================================
-# DASHBOARD
-# =========================================================
 
 if page == "Dashboard":
 
@@ -1426,6 +1357,14 @@ if page == "Dashboard":
 
     st.divider()
 
+    st.subheader("Rule distribution by decision")
+    if rules:
+        st.bar_chart(pd.DataFrame(rules)["decision"].value_counts())
+    if analyses:
+        st.subheader("Analysis trends")
+        trend = pd.DataFrame(analyses).sort_values("analysis_id")
+        st.line_chart(trend.set_index("analysis_id")[["rule_count", "issue_count"]])
+
     st.subheader("Recently created rules")
 
     show_rules_table(
@@ -1437,9 +1376,6 @@ if page == "Dashboard":
     )
 
 
-# =========================================================
-# MANAGE RULES
-# =========================================================
 
 elif page == "Manage Rules":
 
@@ -1532,7 +1468,15 @@ elif page == "Manage Rules":
 
     rules = get_rules()
 
-    show_rules_table(rules)
+    search = st.text_input("Search rules")
+    status = st.selectbox("Filter rule status", ["All", "Active", "Inactive"])
+    decision_filter = st.selectbox("Filter decision", ["All", *DECISIONS])
+    filtered = [r for r in rules if search.lower() in (r["name"] + " " + r["field"]).lower()
+                and (status == "All" or bool(r["active"]) == (status == "Active"))
+                and (decision_filter == "All" or r["decision"] == decision_filter)]
+    show_rules_table(filtered)
+    st.download_button("Export rule configuration", json.dumps(rules, indent=2),
+                       "rules.json", "application/json")
 
     if rules:
 
@@ -1550,6 +1494,16 @@ elif page == "Manage Rules":
 
         selected_rule = rule_options[selected_label]
 
+        if st.button("Duplicate selected rule"):
+            try:
+                add_rule(selected_rule["name"] + " (Copy)", selected_rule["field"],
+                         selected_rule["operator"], selected_rule["value"],
+                         selected_rule["value_type"], selected_rule["decision"],
+                         selected_rule["priority"])
+                st.rerun()
+            except (ValueError, sqlite3.Error) as error:
+                st.error(str(error))
+
         tab1, tab2, tab3 = st.tabs(
             [
                 "Edit rule",
@@ -1558,9 +1512,6 @@ elif page == "Manage Rules":
             ]
         )
 
-        # -------------------------------------------------
-        # EDIT RULE
-        # -------------------------------------------------
 
         with tab1:
 
@@ -1655,9 +1606,6 @@ elif page == "Manage Rules":
 
                         st.error(str(error))
 
-        # -------------------------------------------------
-        # RULE STATUS
-        # -------------------------------------------------
 
         with tab2:
 
@@ -1699,9 +1647,6 @@ elif page == "Manage Rules":
 
                     st.error(str(error))
 
-        # -------------------------------------------------
-        # DELETE RULE
-        # -------------------------------------------------
 
         with tab3:
 
@@ -1752,9 +1697,6 @@ elif page == "Manage Rules":
                     )
 
 
-# =========================================================
-# ANALYZE RULES
-# =========================================================
 
 elif page == "Analyze Rules":
 
@@ -1895,9 +1837,6 @@ elif page == "Analyze Rules":
         )
 
 
-# =========================================================
-# TEST RULES
-# =========================================================
 
 elif page == "Test Rules":
 
@@ -2059,9 +1998,6 @@ elif page == "Test Rules":
                 )
 
 
-# =========================================================
-# ISSUE REVIEW
-# =========================================================
 
 elif page == "Issue Review":
 
@@ -2211,9 +2147,6 @@ elif page == "Issue Review":
                         st.error(str(error))
 
 
-# =========================================================
-# ANALYSIS HISTORY
-# =========================================================
 
 elif page == "Analysis History":
 
@@ -2326,9 +2259,6 @@ elif page == "Analysis History":
                 )
 
 
-# =========================================================
-# AUDIT TRAIL
-# =========================================================
 
 elif page == "Audit Trail":
 
@@ -2413,9 +2343,58 @@ elif page == "Audit Trail":
         )
 
 
-# ---------------------------------------------------------
-# APPLICATION FOOTER
-# ---------------------------------------------------------
+
+elif page == "Batch Testing":
+    st.header("Batch Rule Testing")
+    active_rules = get_rules(active_only=True)
+    fields = sorted({rule["field"] for rule in active_rules})
+    if not fields:
+        st.info("Activate rules before running batch tests.")
+    else:
+        st.write("Upload a CSV containing the active rule fields. An optional expected_decision column enables validation.")
+        template = pd.DataFrame(columns=fields + ["expected_decision"])
+        st.download_button("Download CSV template", template.to_csv(index=False),
+                           "test_template.csv", "text/csv")
+        uploaded = st.file_uploader("Upload test cases", type=["csv"])
+        if uploaded is not None:
+            try:
+                cases = pd.read_csv(uploaded, dtype=str, keep_default_na=False)
+                missing = set(fields) - set(cases.columns)
+                if missing:
+                    st.error("Missing fields: " + ", ".join(sorted(missing)))
+                elif cases.empty:
+                    st.info("The file contains no test cases.")
+                else:
+                    st.dataframe(cases, hide_index=True)
+                    results = []
+                    for index, row in cases.iterrows():
+                        expected = row.get("expected_decision", "").strip()
+                        result = {"Case": index + 1, **{f"Input: {f}": row[f] for f in fields},
+                                  "Expected": expected, "Actual": "", "Matched rule IDs": "",
+                                  "Applied rule ID": "", "Result": "", "Error": ""}
+                        try:
+                            if expected and expected not in DECISIONS + ["No match"]:
+                                raise ValueError("Unsupported expected decision.")
+                            matched = evaluate_inputs(active_rules, {f: row[f] for f in fields})
+                            effective = get_effective_decision(matched)
+                            actual = effective["decision"] if effective else "No match"
+                            result.update({"Actual": actual,
+                                           "Matched rule IDs": ", ".join(str(r["rule_id"]) for r in matched),
+                                           "Applied rule ID": effective["rule_id"] if effective else "",
+                                           "Result": ("Pass" if expected == actual else "Fail") if expected else "Not validated"})
+                        except (ValueError, TypeError) as error:
+                            result.update({"Result": "Error", "Error": str(error)})
+                        results.append(result)
+                    report = pd.DataFrame(results)
+                    columns = st.columns(4)
+                    for column, label in zip(columns, ["Pass", "Fail", "Error", "Not validated"]):
+                        column.metric(label, int((report["Result"] == label).sum()))
+                    st.dataframe(report, hide_index=True)
+                    st.download_button("Export test results", report.to_csv(index=False),
+                                       "test_results.csv", "text/csv")
+            except (ValueError, UnicodeError, pd.errors.ParserError) as error:
+                st.error(str(error))
+
 
 st.sidebar.divider()
 
